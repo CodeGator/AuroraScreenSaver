@@ -36,33 +36,6 @@ pub const ACTIVITY: std::ops::RangeInclusive<i32> = 1..=5;
 /// What each step of the activity setting multiplies the curtains' speed by.
 const PACE: [f32; 5] = [0.4, 0.7, 1.0, 1.7, 2.8];
 
-pub const HOT_SECONDS: std::ops::RangeInclusive<i32> = 1..=10;
-
-/// The corners that can start the screen saver, with their names.
-pub const CORNERS: [(&str, Corner); 5] = [
-    ("Off", Corner::Off),
-    ("Top left", Corner::TopLeft),
-    ("Top right", Corner::TopRight),
-    ("Bottom left", Corner::BottomLeft),
-    ("Bottom right", Corner::BottomRight),
-];
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Corner {
-    Off,
-    TopLeft,
-    TopRight,
-    BottomLeft,
-    BottomRight,
-}
-
-fn corner_named(name: &str) -> Corner {
-    CORNERS
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map_or(Corner::Off, |&(_, corner)| corner)
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Options {
@@ -76,15 +49,6 @@ pub struct Options {
     pub shooting_stars: String,
     /// One of the times in `DARK_AFTER`.
     pub dark_minutes: u32,
-    /// One of the names in `CORNERS`.
-    pub hot_corner: String,
-    /// How long the mouse rests in the corner before the saver starts.
-    pub hot_seconds: i32,
-    /// One of the names in `CORNERS`: while the mouse rests here, the screen saver does not start.
-    pub block_corner: String,
-    /// Whether the hot corner leaves things alone while a program is full screen, a presentation
-    /// is on, or Windows has notifications turned off.
-    pub spare_busy: bool,
     /// Whether the screen saver is dimmer, and does less work, while the computer runs on its
     /// battery.
     pub battery_saver: bool,
@@ -98,10 +62,6 @@ impl Default for Options {
             activity: 3,
             shooting_stars: SHOOTING[1].0.to_string(),
             dark_minutes: 30,
-            hot_corner: "Off".to_string(),
-            hot_seconds: 3,
-            block_corner: "Off".to_string(),
-            spare_busy: true,
             battery_saver: true,
         }
     }
@@ -129,27 +89,12 @@ impl Options {
         take(&map, "Activity", &mut options.activity);
         take(&map, "ShootingStars", &mut options.shooting_stars);
         take(&map, "DarkMinutes", &mut options.dark_minutes);
-        take(&map, "HotCorner", &mut options.hot_corner);
-        take(&map, "HotSeconds", &mut options.hot_seconds);
-        take(&map, "BlockCorner", &mut options.block_corner);
-        take(&map, "SpareBusy", &mut options.spare_busy);
         take(&map, "BatterySaver", &mut options.battery_saver);
-        options.hot_seconds = options
-            .hot_seconds
-            .clamp(*HOT_SECONDS.start(), *HOT_SECONDS.end());
         options.activity = options.activity.clamp(*ACTIVITY.start(), *ACTIVITY.end());
         if !DARK_AFTER.iter().any(|&(_, m)| m == options.dark_minutes) {
             options.dark_minutes = Self::default().dark_minutes;
         }
         options
-    }
-
-    pub fn corner(&self) -> Corner {
-        corner_named(&self.hot_corner)
-    }
-
-    pub fn blocking_corner(&self) -> Corner {
-        corner_named(&self.block_corner)
     }
 
     /// The share of the screen's pixels to draw, each way.
@@ -287,15 +232,12 @@ mod tests {
     fn round_trips() {
         let json = concat!(
             r#"{"Quality":"Low","Colors":"Ice blue","Activity":5,"ShootingStars":"Off","#,
-            r#""DarkMinutes":0,"HotCorner":"Top right","HotSeconds":4,"#,
-            r#""BlockCorner":"Bottom left","SpareBusy":false,"BatterySaver":false}"#
+            r#""DarkMinutes":0,"BatterySaver":false}"#
         );
         let options = Options::from_json(json);
         assert_eq!((options.detail(), options.palette()), (0.5, 2));
         assert_eq!(options.shooting_period(), 0.0);
         assert_eq!(options.dark_after(), None);
-        assert_eq!(options.corner(), Corner::TopRight);
-        assert_eq!(options.blocking_corner(), Corner::BottomLeft);
         assert_eq!(serde_json::to_string(&options).unwrap(), json);
     }
 
